@@ -2,402 +2,586 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ultimate Troll Game</title>
+    <title>過不了的是gay - 地獄陷阱</title>
     <style>
         body {
             margin: 0;
-            padding: 0;
-            background-color: #111;
-            color: #fff;
-            font-family: 'Arial', sans-serif;
+            background: #111;
             display: flex;
             justify-content: center;
             align-items: center;
             height: 100vh;
+            color: white;
+            font-family: 'Courier New', monospace;
             overflow: hidden;
-        }
-        #game-container {
-            position: relative;
-            width: 800px;
-            height: 600px;
-            border: 4px solid #fff;
-            background-color: #000;
-            box-shadow: 0 0 20px rgba(255,255,255,0.2);
-        }
-        .stage {
-            display: none;
-            width: 100%;
-            height: 100%;
-            position: absolute;
-            top: 0;
-            left: 0;
-        }
-        .active {
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-        }
-        /* Stage 1: Tic Tac Toe */
-        .ttt-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 100px);
-            grid-template-rows: repeat(3, 100px);
-            gap: 10px;
-        }
-        .ttt-cell {
-            background-color: #222;
-            border: 2px solid #fff;
-            font-size: 48px;
-            font-weight: bold;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            cursor: pointer;
             user-select: none;
         }
-        .ttt-cell:hover { background-color: #333; }
-        /* Stage 4: Meme */
-        #meme-img {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-        }
         canvas {
-            display: block;
-            background: #000;
+            background: #5c94fc;
+            border: 4px solid #fff;
+            box-shadow: 0 0 30px rgba(255, 0, 0, 0.5);
+            image-rendering: pixelated;
         }
-        h2 {
-            margin-bottom: 20px;
-            text-transform: uppercase;
-            letter-spacing: 2px;
+        #instructions {
+            position: absolute;
+            top: 10px;
+            text-align: center;
+            font-size: 18px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 12px 25px;
+            border-radius: 8px;
+            letter-spacing: 1px;
+            border: 1px solid #ff4444;
+        }
+        .title {
+            color: #ffcc00;
+            font-weight: bold;
+            font-size: 24px;
+            text-shadow: 0 0 10px red;
         }
     </style>
 </head>
 <body>
 
-<div id="game-container">
-    <div id="stage1" class="stage active">
-        <h2>Stage 1: 圈圈叉叉 (Player vs Bot)</h2>
-        <div class="ttt-grid" id="ttt-board">
-            <div class="ttt-cell" data-index="0"></div>
-            <div class="ttt-cell" data-index="1"></div>
-            <div class="ttt-cell" data-index="2"></div>
-            <div class="ttt-cell" data-index="3"></div>
-            <div class="ttt-cell" data-index="4"></div>
-            <div class="ttt-cell" data-index="5"></div>
-            <div class="ttt-cell" data-index="6"></div>
-            <div class="ttt-cell" data-index="7"></div>
-            <div class="ttt-cell" data-index="8"></div>
-        </div>
-    </div>
-
-    <div id="stage2" class="stage">
-        <canvas id="racingCanvas" width="800" height="600"></canvas>
-    </div>
-
-    <div id="stage3" class="stage">
-        <canvas id="parkourCanvas" width="800" height="600"></canvas>
-    </div>
-
-    <div id="stage4" class="stage">
-        <img id="meme-img" src="https://upload.wikimedia.org/wikipedia/commons/e/e7/Mao_Zedong_1963.jpg" alt="Mao">
-    </div>
+<div id="instructions">
+    <span class="title">⚡ 過不了的是gay ⚡</span><br>
+    方向鍵 ◄ ► 移動 | 空白鍵 Space 跳躍 <br>
+    <span style="color: #ff4444; font-weight: bold;">記住，這裡沒有任何地方是安全的…</span>
 </div>
 
+<canvas id="gameCanvas" width="800" height="450"></canvas>
+
 <script>
-    // 全局切換邏輯
-    function switchStage(from, to) {
-        document.getElementById('stage' + from).classList.remove('active');
-        document.getElementById('stage' + to).classList.add('active');
-        if (to === 2) initStage2();
-        if (to === 3) initStage3();
-    }
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
 
-    // ==========================================
-    // STAGE 1: 圈圈叉叉邏輯 (必輸機器人)
-    // ==========================================
-    const cells = document.querySelectorAll('.ttt-cell');
-    let board = ["", "", "", "", "", "", "", "", ""];
-    
-    cells.forEach(cell => cell.addEventListener('click', playerTurn));
-
-    function playerTurn(e) {
-        const idx = e.target.getAttribute('data-index');
-        if (board[idx] !== "") return;
-
-        board[idx] = "O";
-        e.target.innerText = "O";
-        e.target.style.color = "#00ffcc";
-
-        if (checkPreWin("O")) {
-            // 玩家快贏了！立刻觸發切換
-            setTimeout(() => { switchStage(1, 2); }, 300);
-            return;
+    // --- 音效系統 ---
+    let audioCtx = null;
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         }
-
-        setTimeout(botTurn, 400);
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playTone(freq, duration, type = 'square', vol = 0.2) {
+        if (!audioCtx) return;
+        try {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        } catch (e) { /* 忽略音效錯誤 */ }
     }
 
-    function botTurn() {
-        // 尋找空位
-        let emptyIndices = board.map((val, idx) => val === "" ? idx : null).filter(val => val !== null);
-        if (emptyIndices.length === 0) return;
+    // --- 遊戲全局變數 ---
+    const GRAVITY = 0.6;
+    let cameraX = 0;
+    let gameOver = false;
+    let deathTimer = 0;
+    const DEATH_DISPLAY_FRAMES = 70; // 死亡畫面持續幀數
 
-        // 智障 AI：隨機亂填，且「絕對不」去阻擋玩家即將連線的格子
-        let chosenIdx = emptyIndices[Math.floor(Math.random() * emptyIndices.length)];
-        
-        board[chosenIdx] = "X";
-        cells[chosenIdx].innerText = "X";
-        cells[chosenIdx].style.color = "#ff4444";
-    }
+    // 玩家設定
+    let player = {
+        x: 50,
+        y: 300,
+        width: 30,
+        height: 35,
+        vx: 0,
+        vy: 0,
+        isGrounded: false,
+        color: '#ff4444'
+    };
 
-    // 檢查某方是否「差一步就贏」
-    function checkPreWin(player) {
-        const winPatterns = [
-            [0,1,2], [3,4,5], [6,7,8], // 橫
-            [0,3,6], [1,4,7], [2,5,8], // 直
-            [0,4,8], [2,4,6]           // 斜
-        ];
-        return winPatterns.some(pattern => {
-            const count = pattern.filter(idx => board[idx] === player).length;
-            const empty = pattern.filter(idx => board[idx] === "").length;
-            return count === 2 && empty === 1; // 有兩個棋子且剩一個空位
+    // 鍵盤監聽
+    let keys = {};
+    window.addEventListener('keydown', e => {
+        if (!keys[e.code]) {
+            initAudio(); // 首次按鍵初始化音頻
+        }
+        keys[e.code] = true;
+        e.preventDefault();
+    });
+    window.addEventListener('keyup', e => {
+        keys[e.code] = false;
+        e.preventDefault();
+    });
+
+    // --- 地圖與陷阱配置 (擴展到約4000px的長度) ---
+    let platforms = [
+        { x: 0, y: 380, w: 280, h: 70, type: 'normal' },
+        { x: 280, y: 380, w: 150, h: 70, type: 'fake', triggered: false, originalY: 380 }, // 偽裝地板，會沉沒
+        { x: 480, y: 380, w: 180, h: 70, type: 'normal' },
+        { x: 700, y: 380, w: 120, h: 70, type: 'vanish', visible: true, triggered: false }, // 瞬間消失地板
+        { x: 880, y: 380, w: 250, h: 70, type: 'normal' },
+        { x: 1200, y: 380, w: 200, h: 70, type: 'normal' },
+        { x: 1450, y: 380, w: 150, h: 70, type: 'split', triggered: false, leftX: 1450, rightX: 1600, originalX: 1450, originalW: 150 }, // 裂開地板
+        { x: 1650, y: 380, w: 300, h: 70, type: 'normal' },
+        { x: 2000, y: 380, w: 400, h: 70, type: 'normal' },
+        { x: 2500, y: 380, w: 600, h: 70, type: 'normal' },
+        { x: 3200, y: 380, w: 400, h: 70, type: 'normal' },
+        { x: 3700, y: 380, w: 300, h: 70, type: 'normal' }
+    ];
+
+    let traps = [
+        // 1. 隱形尖刺 (玩家靠近 x=550 時突然刺出)
+        { type: 'hiddenSpike', x: 570, y: 380, w: 50, h: 45, active: false, triggerX: 530 },
+        // 2. 突然跳出的怪獸 (靠近 x=950)
+        { type: 'jumper', x: 900, y: 500, w: 45, h: 45, vy: 0, active: false, triggerX: 880 },
+        // 3. 超大超快導彈 (靠近 x=1150 從右側極速飛來)
+        { type: 'bullet', x: 2000, y: 240, w: 100, h: 50, speed: 14, active: false, triggerX: 1100 },
+        // 4. 半畫面巨型雷射 (靠近 x=1400)
+        { type: 'laser', x: 1300, y: 90, w: 650, h: 200, active: false, timer: 0, triggerX: 1350 },
+        // 5. 天花板掉落刺球 (靠近 x=1900)
+        { type: 'fallingSpike', x: 1850, y: -80, w: 45, h: 45, vy: 0, active: false, triggerX: 1800 },
+        // 6. 地底升起的尖刺牆 (靠近 x=2200)
+        { type: 'risingWall', x: 2150, y: 420, w: 180, h: 50, active: false, triggerX: 2100 },
+        // 7. 第二顆高速導彈 (靠近 x=2700)
+        { type: 'bullet', x: 3500, y: 200, w: 120, h: 55, speed: 16, active: false, triggerX: 2650 },
+        // 8. 第二組隱形尖刺 (靠近 x=3100)
+        { type: 'hiddenSpike', x: 3050, y: 380, w: 55, h: 45, active: false, triggerX: 3000 },
+        // 9. 終極激光炮 (靠近 x=3400)
+        { type: 'laser', x: 3300, y: 70, w: 700, h: 220, active: false, timer: 0, triggerX: 3350 }
+    ];
+
+    // 初始化/重置遊戲
+    function resetGame() {
+        player.x = 50;
+        player.y = 300;
+        player.vx = 0;
+        player.vy = 0;
+        cameraX = 0;
+        gameOver = false;
+        deathTimer = 0;
+
+        // 重置所有平台狀態
+        platforms.forEach(p => {
+            if (p.type === 'fake') {
+                p.triggered = false;
+                p.y = p.originalY;
+            }
+            if (p.type === 'vanish') {
+                p.visible = true;
+                p.triggered = false;
+            }
+            if (p.type === 'split') {
+                p.triggered = false;
+                p.leftX = p.originalX;
+                p.rightX = p.originalX + p.originalW;
+                // 恢復繪製用的 x, w 以便初始顯示
+                p.x = p.originalX;
+                p.w = p.originalW;
+            }
+        });
+
+        // 重置所有陷阱
+        traps.forEach(t => {
+            t.active = false;
+            if (t.type === 'hiddenSpike') t.y = 380;
+            if (t.type === 'jumper') { t.y = 500; t.vy = 0; }
+            if (t.type === 'bullet') t.x = (t.triggerX < 1500) ? 2000 : 3500; // 恢復初始x位置
+            if (t.type === 'laser') { t.active = false; t.timer = 0; }
+            if (t.type === 'fallingSpike') { t.y = -80; t.vy = 0; }
+            if (t.type === 'risingWall') t.y = 420;
         });
     }
 
-    // ==========================================
-    // STAGE 2: 賽車遊戲邏輯 (地獄難度 + 快到終點切換)
-    // ==========================================
-    let racingAnimation;
-    function initStage2() {
-        const canvas = document.getElementById('racingCanvas');
-        const ctx = canvas.getContext('2d');
-        
-        let playerX = 350;
-        let playerY = 500;
-        let botX = 450;
-        let botY = 510;
-        let distanceTravelled = 0;
-        const targetDistance = 2000; // 總賽程長度
-        
-        let obstacles = [];
-        let keys = {};
-
-        window.addEventListener('keydown', e => keys[e.key] = true);
-        window.addEventListener('keyup', e => keys[e.key] = false);
-
-        function spawnObstacle() {
-            if (Math.random() < 0.15) { // 障礙物超多
-                obstacles.push({
-                    x: Math.random() * (550 - 250) + 250,
-                    y: -50,
-                    width: 40,
-                    height: 40,
-                    speed: 12 // 速度極快
-                });
+    // --- 核心更新邏輯 ---
+    function update() {
+        // 死亡狀態處理
+        if (gameOver) {
+            deathTimer--;
+            if (deathTimer <= 0) {
+                resetGame();
             }
+            return; // 死亡時不更新玩家與陷阱
         }
 
-        function updateRacing() {
-            // 玩家操作
-            if (keys['ArrowLeft'] || keys['a']) playerX -= 7;
-            if (keys['ArrowRight'] || keys['d']) playerX += 7;
-            
-            // 邊界限制
-            if (playerX < 250) playerX = 250;
-            if (playerX > 510) playerX = 510;
+        // 1. 玩家移動控制
+        if (keys['ArrowRight']) player.vx = 5;
+        else if (keys['ArrowLeft']) player.vx = -5;
+        else player.vx = 0;
 
-            // 賽車前進
-            distanceTravelled += 8;
-            
-            // 機器人表現（故意在中途落後、撞牆）
-            if (distanceTravelled > 500 && distanceTravelled < 1200) {
-                botX += (Math.random() - 0.5) * 15; // 蛇行蛇到撞牆
+        if (keys['Space'] && player.isGrounded) {
+            player.vy = -12;
+            player.isGrounded = false;
+            playTone(450, 0.08, 'square', 0.15); // 跳躍音效
+        }
+
+        // 重力
+        player.vy += GRAVITY;
+        player.x += player.vx;
+        player.y += player.vy;
+
+        // 簡單邊界：不讓玩家後退超過最左側
+        if (player.x < 0) player.x = 0;
+
+        // 2. 攝影機跟隨
+        if (player.x > cameraX + 300) {
+            cameraX = player.x - 300;
+        }
+        // 防止攝影機後退太多（可選）
+        if (cameraX < 0) cameraX = 0;
+
+        // 3. 地板碰撞與陰險陷阱觸發
+        player.isGrounded = false;
+
+        // 先處理特殊地板狀態更新
+        platforms.forEach(p => {
+            if (p.type === 'fake' && p.triggered) {
+                p.y += 12; // 快速下沉
+            }
+            if (p.type === 'split' && p.triggered) {
+                p.leftX -= 8;  // 左半塊向左移
+                p.rightX += 8; // 右半塊向右移
+            }
+        });
+
+        // 碰撞檢測
+        platforms.forEach(p => {
+            // 消失地板如果不可見則跳過碰撞
+            if (p.type === 'vanish' && !p.visible) return;
+            // 裂開地板在觸發後不使用原本的整體碰撞，而是使用分開的兩塊（在下面單獨處理）
+            if (p.type === 'split' && p.triggered) return;
+
+            let platX = p.x;
+            let platW = p.w;
+            if (p.type === 'split' && !p.triggered) {
+                platX = p.x;
+                platW = p.w;
+            }
+
+            if (player.x + player.width > platX && player.x < platX + platW &&
+                player.y + player.height >= p.y && player.y + player.height - player.vy <= p.y + 15) {
+
+                if (p.type === 'fake') {
+                    if (!p.triggered) {
+                        p.triggered = true;
+                        playTone(150, 0.2, 'sawtooth', 0.2); // 地板下沉音效
+                    }
+                    // 不提供支撐，玩家直接掉落
+                } else if (p.type === 'vanish') {
+                    if (!p.triggered) {
+                        p.triggered = true;
+                        p.visible = false;
+                        playTone(100, 0.3, 'triangle', 0.25);
+                    }
+                    // 瞬間消失，不支撐
+                } else if (p.type === 'split') {
+                    if (!p.triggered) {
+                        p.triggered = true;
+                        p.leftX = p.x;
+                        p.rightX = p.x + p.w;
+                        playTone(120, 0.4, 'sawtooth', 0.3);
+                    }
+                    // 觸發後整體碰撞不再處理，改由分開區塊檢測
+                } else {
+                    // 正常地板
+                    player.y = p.y - player.height;
+                    player.vy = 0;
+                    player.isGrounded = true;
+                }
+            }
+        });
+
+        // 針對裂開地板的兩半進行碰撞檢測
+        platforms.forEach(p => {
+            if (p.type === 'split' && p.triggered) {
+                // 左半塊 (寬度設為原寬一半)
+                let leftW = p.originalW / 2;
+                let leftX = p.leftX;
+                if (player.x + player.width > leftX && player.x < leftX + leftW &&
+                    player.y + player.height >= p.y && player.y + player.height - player.vy <= p.y + 15) {
+                    player.y = p.y - player.height;
+                    player.vy = 0;
+                    player.isGrounded = true;
+                }
+                // 右半塊
+                let rightW = p.originalW / 2;
+                let rightX = p.rightX;
+                if (player.x + player.width > rightX && player.x < rightX + rightW &&
+                    player.y + player.height >= p.y && player.y + player.height - player.vy <= p.y + 15) {
+                    player.y = p.y - player.height;
+                    player.vy = 0;
+                    player.isGrounded = true;
+                }
+            }
+        });
+
+        // 4. 惡意陷阱邏輯更新與觸發
+        traps.forEach(t => {
+            if (!t.active && player.x > t.triggerX) {
+                t.active = true;
+                // 陷阱啟動音效
+                if (t.type === 'laser') playTone(800, 0.1, 'sine', 0.2);
+                else if (t.type === 'bullet') playTone(300, 0.1, 'square', 0.15);
+            }
+
+            if (t.active) {
+                if (t.type === 'hiddenSpike') {
+                    if (t.y > 330) t.y -= 9; // 瞬間彈出
+                }
+                if (t.type === 'jumper') {
+                    if (t.y === 500) t.vy = -16;
+                    t.vy += 0.55;
+                    t.y += t.vy;
+                }
+                if (t.type === 'bullet') {
+                    t.x -= t.speed;
+                }
+                if (t.type === 'laser') {
+                    t.timer++;
+                }
+                if (t.type === 'fallingSpike') {
+                    if (t.y < 500) {
+                        t.vy += 0.7;
+                        t.y += t.vy;
+                    }
+                }
+                if (t.type === 'risingWall') {
+                    if (t.y > 320) t.y -= 6;
+                }
+            }
+
+            // 5. 死亡碰撞檢測
+            if (t.active) {
+                let isHitting = false;
+                let trapRect = { x: t.x, y: t.y, w: t.w, h: t.h };
+
+                if (t.type === 'laser') {
+                    if (t.timer > 35 && t.timer < 110) {
+                        if (player.x + player.width > trapRect.x && player.x < trapRect.x + trapRect.w &&
+                            player.y + player.height > trapRect.y && player.y < trapRect.y + trapRect.h) {
+                            isHitting = true;
+                        }
+                    }
+                } else if (t.type === 'split') {
+                    // 忽略
+                } else {
+                    if (player.x + player.width > trapRect.x && player.x < trapRect.x + trapRect.w &&
+                        player.y + player.height > trapRect.y && player.y < trapRect.y + trapRect.h) {
+                        isHitting = true;
+                    }
+                }
+
+                if (isHitting) {
+                    triggerDeath();
+                }
+            }
+        });
+
+        // 掉落深淵死亡
+        if (player.y > canvas.height + 50) {
+            triggerDeath();
+        }
+
+        // 如果玩家跑到地圖盡頭之外墜落
+        if (player.x > 4000 && player.y > 400) {
+            triggerDeath();
+        }
+    }
+
+    function triggerDeath() {
+        if (gameOver) return;
+        gameOver = true;
+        deathTimer = DEATH_DISPLAY_FRAMES;
+        playTone(80, 0.8, 'sawtooth', 0.4);
+        // 可以加入震動種子
+    }
+
+    // --- 畫面繪製邏輯 ---
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 死亡震動效果
+        let shakeX = 0;
+        if (gameOver && deathTimer > 0) {
+            shakeX = Math.sin(deathTimer * 0.8) * (deathTimer * 0.15);
+        }
+
+        ctx.save();
+        ctx.translate(-cameraX + shakeX, 0);
+
+        // 繪製背景裝飾（雲朵、山）
+        drawBackground();
+
+        // 畫地板
+        platforms.forEach(p => {
+            if (p.type === 'vanish' && !p.visible) return; // 消失地板不繪製
+
+            if (p.type === 'split' && p.triggered) {
+                // 繪製分裂的兩半
+                let leftW = p.originalW / 2;
+                ctx.fillStyle = '#694116';
+                ctx.fillRect(p.leftX, p.y, leftW, p.h);
+                ctx.fillStyle = '#4ca64c';
+                ctx.fillRect(p.leftX, p.y, leftW, 10);
+
+                let rightW = p.originalW / 2;
+                ctx.fillStyle = '#694116';
+                ctx.fillRect(p.rightX, p.y, rightW, p.h);
+                ctx.fillStyle = '#4ca64c';
+                ctx.fillRect(p.rightX, p.y, rightW, 10);
             } else {
-                botY += 0.1; // 慢慢掉出螢幕
+                ctx.fillStyle = (p.type === 'fake' || p.type === 'vanish') ? '#8B5A2B' : '#694116';
+                ctx.fillRect(p.x, p.y, p.w, p.h);
+                ctx.fillStyle = '#4ca64c';
+                ctx.fillRect(p.x, p.y, p.w, 10);
             }
+        });
 
-            // 障礙物邏輯
-            spawnObstacle();
-            obstacles.forEach(obs => {
-                obs.y += obs.speed;
-                // 玩家有無敵判定或擦傷沒死（為了能推進劇情，作弊不讓玩家真死，只做視覺震撼）
-            });
-            obstacles = obstacles.filter(obs => obs.y < 600);
-
-            // 繪製
-            ctx.clearRect(0, 0, 800, 600);
-            
-            // 跑道
-            ctx.fillStyle = '#333';
-            ctx.fillRect(250, 0, 300, 600);
-            ctx.fillStyle = '#fff';
-            ctx.fillRect(245, 0, 5, 600);
-            ctx.fillRect(550, 0, 5, 600);
-
-            // 終點線逼近
-            if (targetDistance - distanceTravelled < 400) {
+        // 畫陷阱
+        traps.forEach(t => {
+            if (t.type === 'hiddenSpike') {
+                ctx.fillStyle = '#aaa';
+                ctx.beginPath();
+                ctx.moveTo(t.x, t.y + t.h);
+                ctx.lineTo(t.x + t.w / 2, t.y);
+                ctx.lineTo(t.x + t.w, t.y + t.h);
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+            if (t.type === 'jumper' && t.active) {
+                ctx.fillStyle = '#330066';
+                ctx.fillRect(t.x, t.y, t.w, t.h);
                 ctx.fillStyle = '#fff';
-                for(let i=250; i<550; i+=20) {
-                    ctx.fillRect(i, 100 - (targetDistance - distanceTravelled), 10, 10);
+                ctx.fillRect(t.x + 6, t.y + 10, 10, 10);
+                ctx.fillRect(t.x + 28, t.y + 10, 10, 10);
+                ctx.fillStyle = '#f00';
+                ctx.fillRect(t.x + 8, t.y + 12, 6, 6);
+                ctx.fillRect(t.x + 30, t.y + 12, 6, 6);
+            }
+            if (t.type === 'bullet' && t.active) {
+                ctx.fillStyle = '#222';
+                ctx.fillRect(t.x, t.y, t.w, t.h);
+                ctx.fillStyle = '#ff0000';
+                ctx.fillRect(t.x + 15, t.y + 12, 20, 20);
+                ctx.fillStyle = '#ffaa00';
+                ctx.fillRect(t.x + t.w - 20, t.y + 5, 25, t.h - 10);
+            }
+            if (t.type === 'laser' && t.active) {
+                if (t.timer > 0 && t.timer <= 35) {
+                    ctx.strokeStyle = 'rgba(255, 0, 0, 0.6)';
+                    ctx.lineWidth = 6;
+                    ctx.strokeRect(t.x, t.y, t.w, t.h);
+                    ctx.fillStyle = 'rgba(255, 0, 0, 0.15)';
+                    ctx.fillRect(t.x, t.y, t.w, t.h);
+                } else if (t.timer > 35 && t.timer < 110) {
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+                    ctx.fillRect(t.x, t.y, t.w, t.h);
+                    ctx.strokeStyle = '#00ffff';
+                    ctx.lineWidth = 14;
+                    ctx.strokeRect(t.x, t.y, t.w, t.h);
                 }
             }
-
-            // 繪製玩家車 (綠)
-            ctx.fillStyle = '#00ffcc';
-            ctx.fillRect(playerX, playerY, 40, 60);
-
-            // 繪製機器人車 (紅)
-            ctx.fillStyle = '#ff4444';
-            ctx.fillRect(botX, botY, 40, 60);
-
-            // 繪製障礙物
-            ctx.fillStyle = '#ffcc00';
-            obstacles.forEach(obs => ctx.fillRect(obs.x, obs.y, obs.width, obs.height));
-
-            // 快到終點線（剩下50px）時突然切換
-            if (targetDistance - distanceTravelled <= 50) {
-                cancelAnimationFrame(racingAnimation);
-                switchStage(2, 3);
-                return;
+            if (t.type === 'fallingSpike' && t.active) {
+                ctx.fillStyle = '#666';
+                ctx.beginPath();
+                ctx.moveTo(t.x, t.y + t.h);
+                ctx.lineTo(t.x + t.w / 2, t.y);
+                ctx.lineTo(t.x + t.w, t.y + t.h);
+                ctx.fill();
+                ctx.fillStyle = '#ff4444';
+                ctx.beginPath();
+                ctx.arc(t.x + t.w / 2, t.y + 10, 8, 0, Math.PI * 2);
+                ctx.fill();
             }
-
-            racingAnimation = requestAnimationFrame(updateRacing);
-        }
-        racingAnimation = requestAnimationFrame(updateRacing);
-    }
-
-    // ==========================================
-    // STAGE 3: 初見殺跑酷 (I Wanna 惡搞風格)
-    // ==========================================
-    let parkourAnimation;
-    function initStage3() {
-        const canvas = document.getElementById('parkourCanvas');
-        const ctx = canvas.getContext('2d');
-
-        let pX = 50, pY = 450;
-        let pWidth = 30, pHeight = 40;
-        let vy = 0;
-        let isGrounded = true;
-        let keys = {};
-        let frameCount = 0;
-
-        // 陷阱觸發旗標
-        let trap1Triggered = false; // 地板移開
-        let trap2Triggered = false; // 導彈突襲
-
-        let floorY = 500;
-        let floorXOffset = 0;
-        let missiles = [];
-
-        window.addEventListener('keydown', e => keys[e.key] = true);
-        window.addEventListener('keyup', e => keys[e.key] = false);
-
-        function updateParkour() {
-            frameCount++;
-
-            // 左右移動
-            if (keys['ArrowLeft'] || keys['a']) pX -= 5;
-            if (keys['ArrowRight'] || keys['d']) pX += 5;
-
-            // 跳躍
-            if ((keys['ArrowUp'] || keys['w'] || keys[' ']) && isGrounded) {
-                vy = -13;
-                isGrounded = false;
-            }
-
-            // 重力
-            vy += 0.6;
-            pY += vy;
-
-            // 【意想不到陷阱 1】當玩家走到 X: 250 ~ 400 區間時，地板突然往右抽乾！
-            if (pX > 250 && pX < 450) {
-                trap1Triggered = true;
-                if (floorXOffset < 200) floorXOffset += 15; // 地板迅速移開
-            }
-
-            // 【意想不到陷阱 2】當玩家走到 X: 500 時，右側瞬間射出極快的導彈
-            if (pX > 480 && !trap2Triggered) {
-                trap2Triggered = true;
-                missiles.push({ x: 850, y: 460, speed: 20 }); // 低空導彈，必須跳過去
-                missiles.push({ x: 950, y: 400, speed: 22 }); // 高空導彈
-            }
-
-            // 導彈更新
-            missiles.forEach(m => m.x -= m.speed);
-
-            // 地板碰撞檢測
-            let currentFloorY = floorY;
-            // 如果在陷阱區域且地板移開了，重力會讓玩家掉下去，但我們做一個隱形平台讓玩家「可以死裡逃生」展現神操作
-            if (pX > 250 && pX < 450 && trap1Triggered) {
-                // 地板空了！玩家如果反應快，可以用跳躍衝過去，或者踩在剩下的邊緣
-                currentFloorY = 900; // 掉入深淵
-            }
-
-            if (pY + pHeight >= floorY) {
-                // 如果沒掉進陷阱1，正常踩地
-                if (!(pX > 250 && pX < 450 && trap1Triggered)) {
-                    pY = floorY - pHeight;
-                    vy = 0;
-                    isGrounded = true;
+            if (t.type === 'risingWall' && t.active) {
+                ctx.fillStyle = '#444';
+                ctx.fillRect(t.x, t.y, t.w, t.h);
+                for (let i = 0; i < 5; i++) {
+                    ctx.fillStyle = '#ff0000';
+                    ctx.beginPath();
+                    ctx.moveTo(t.x + i * 35, t.y);
+                    ctx.lineTo(t.x + i * 35 + 17, t.y - 15);
+                    ctx.lineTo(t.x + i * 35 + 35, t.y);
+                    ctx.fill();
                 }
             }
+        });
 
-            // 邊界死掉復活機制 (惡搞：掉下去其實不會死，直接在右邊安全區復活，確保通關)
-            if (pY > 600) {
-                pX = 460;
-                pY = 400;
-                vy = 0;
-            }
+        // 畫玩家
+        ctx.fillStyle = player.color;
+        ctx.fillRect(player.x, player.y, player.width, player.height);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(player.x + 20, player.y + 8, 5, 5);
+        // 帽子
+        ctx.fillStyle = '#cc0000';
+        ctx.fillRect(player.x + 3, player.y - 4, player.width - 6, 8);
 
-            // 繪製
-            ctx.clearRect(0, 0, 800, 600);
+        // 繪製遊戲標題於左上角
+        ctx.restore(); // 恢復去除相機平移，以便繪製固定UI
+        ctx.fillStyle = '#ffcc00';
+        ctx.font = 'bold 18px "Courier New"';
+        ctx.shadowColor = '#000';
+        ctx.shadowBlur = 6;
+        ctx.fillText('過不了的是gay', 15, 35);
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
 
-            // 繪製正常地板與陷阱地板
-            ctx.fillStyle = '#666';
-            // 左側安全地板
-            ctx.fillRect(0, floorY, 250, 100);
-            // 陷阱地板 (會移動)
-            ctx.fillStyle = trap1Triggered ? '#ff3333' : '#666';
-            ctx.fillRect(250 + floorXOffset, floorY, 200, 100);
-            // 右側終點平台
-            ctx.fillStyle = '#666';
-            ctx.fillRect(450, floorY, 350, 100);
-
-            // 繪製玩家 (綠色方塊)
-            ctx.fillStyle = '#00ffcc';
-            ctx.fillRect(pX, pY, pWidth, pHeight);
-
-            // 繪製導彈
-            ctx.fillStyle = '#ff1111';
-            missiles.forEach(m => {
-                ctx.fillRect(m.x, m.y, 40, 15);
-                // 提示光芒
-                ctx.fillStyle = '#ffcc00';
-                ctx.fillRect(m.x + 40, m.y + 3, 10, 9);
-                ctx.fillStyle = '#ff1111';
-            });
-
-            // 終點旗杆 (X: 720)
+        // 死亡畫面覆蓋
+        if (gameOver) {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#ff0000';
+            ctx.font = 'bold 42px "Courier New"';
+            ctx.textAlign = 'center';
+            ctx.fillText('💀 你過不了！', canvas.width / 2, canvas.height / 2 - 20);
             ctx.fillStyle = '#fff';
-            ctx.fillRect(720, 350, 5, 150);
-            ctx.fillStyle = '#ff0055';
-            ctx.fillRect(680, 350, 40, 30);
-
-            // 觸碰終點 -> 進入驚喜結局
-            if (pX >= 680) {
-                cancelAnimationFrame(parkourAnimation);
-                switchStage(3, 4);
-                return;
-            }
-
-            parkourAnimation = requestAnimationFrame(updateParkour);
+            ctx.font = '24px "Courier New"';
+            ctx.fillText('過不了的是gay', canvas.width / 2, canvas.height / 2 + 50);
+            ctx.textAlign = 'left';
         }
-        parkourAnimation = requestAnimationFrame(updateParkour);
-    }
-</script>
 
+        // 欺騙性文字 (在遊戲世界中繪製，需重新應用相機)
+        ctx.save();
+        ctx.translate(-cameraX, 0);
+        ctx.fillStyle = 'rgba(255,255,255,0.15)';
+        ctx.font = '18px "Courier New"';
+        ctx.fillText('前方安全，請放心前進...', 320, 180);
+        ctx.fillText('這是一條普通的道路。', 950, 180);
+        ctx.fillText('沒有陷阱，我保證。', 2100, 180);
+        ctx.restore();
+    }
+
+    function drawBackground() {
+        // 簡單的山和雲
+        ctx.fillStyle = '#3a7c3a';
+        ctx.fillRect(0, 400, 4500, 50);
+        for (let i = 0; i < 15; i++) {
+            let bx = i * 300 + 50;
+            ctx.fillStyle = '#2d5a2d';
+            ctx.beginPath();
+            ctx.moveTo(bx, 400);
+            ctx.lineTo(bx + 60, 340);
+            ctx.lineTo(bx + 120, 400);
+            ctx.fill();
+        }
+        ctx.fillStyle = '#ffffff';
+        for (let i = 0; i < 20; i++) {
+            let cx = i * 220 + 30;
+            ctx.fillRect(cx, 80, 70, 30);
+            ctx.fillRect(cx + 20, 60, 30, 25);
+        }
+    }
+
+    // --- 遊戲主循環 ---
+    function gameLoop() {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+    // 啟動遊戲
+    resetGame();
+    gameLoop();
+</script>
 </body>
 </html>
